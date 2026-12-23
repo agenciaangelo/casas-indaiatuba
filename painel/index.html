@@ -73,7 +73,7 @@ footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:w
 .geo h3{font-size:15px;font-weight:700;margin:0 0 12px}.geo>div+div{display:grid;gap:24px}
 #mun{height:460px;border-radius:18px;background:#f3f7f4;z-index:0;font:inherit;overflow:hidden}
 .leaflet-container a.leaflet-control-zoom-in,.leaflet-container a.leaflet-control-zoom-out{width:44px;height:44px;line-height:44px;color:var(--escuro)}
-#mun .leaflet-tooltip{background:var(--escuro);color:#fff;border:0;border-radius:14px;padding:8px 12px;font:13px/1.45 var(--sans);box-shadow:none;max-width:260px;white-space:normal;width:max-content}#mun .leaflet-control-attribution{font:11px var(--sans);color:var(--mut);border-radius:8px 0 0 0}#geo-abas button[aria-pressed=false]{background:var(--claro);color:var(--escuro)}#mun .leaflet-tooltip::before{display:none}
+#mun .leaflet-tooltip{background:var(--escuro);color:#fff;border:0;border-radius:14px;padding:8px 12px;font:13px/1.45 var(--sans);box-shadow:none;max-width:260px;white-space:normal;width:max-content}#mun .leaflet-control-attribution{font:11px var(--sans);color:var(--mut);border-radius:8px 0 0 0}#geo-abas button[aria-pressed=false],#b-tudo{background:var(--claro);color:var(--escuro)}#mun .leaflet-tooltip::before{display:none}
 #mun .nome{font:600 11px/1.1 var(--sans);color:var(--fg);text-align:center;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;pointer-events:none}
 .esc .raio{flex:none;width:18px;height:18px;border-radius:50%;border:2px dashed var(--fg);background:none}
 @media(max-width:820px){#mun{height:380px}}
@@ -107,7 +107,7 @@ tbody td[data-r]::before{content:attr(data-r);display:block;font-size:12px;font-
 <div class="leg" id="leg"></div>
 <div class="two"><section class="card"><h2>Contatos por <span class="uni">dia</span></h2><div class="ch" id="g-contatos"></div></section><section class="card"><h2>Visualizações por <span class="uni">dia</span></h2><div class="ch" id="g-impressoes"></div></section><section class="card full"><h2>Investimento por <span class="uni">dia</span></h2><div class="ch" id="g-investimento"></div></section></div>
 <section class="card" id="card-geo" hidden><div><h2>Onde os anúncios apareceram</h2><p class="cap"><span id="geo-nota"></span></p></div>
-<div class="pil plat" role="group" aria-label="Detalhe do mapa" id="geo-abas"><button data-geo="cidades" aria-pressed="true">Cidades</button><button data-geo="estados" aria-pressed="false">Estados</button></div>
+<div class="pil plat" role="group" aria-label="Detalhe do mapa" id="geo-abas"><button data-geo="cidades" aria-pressed="true">Cidades</button><button data-geo="estados" aria-pressed="false">Estados</button><button id="b-tudo" hidden>Ver tudo</button></div>
 <div id="p-cidades"><div class="geo"><div><div id="mun" role="region" aria-label="Mapa por município"></div>
 <p class="esc" id="leg-g" style="margin-top:12px">Google Ads<i></i>mais visualizações</p><p class="esc" id="leg-m" style="margin-top:8px"><span class="raio"></span>Meta Ads: área escolhida na segmentação</p></div>
 <div><div id="cid"><h3>Cidades no Google Ads</h3><ol class="lista" id="l-cid"></ol></div>
@@ -162,14 +162,14 @@ function segmentacao(cj){
   return{lugares:[...lugares.values()],combos:Object.entries(cb).sort((a,b)=>b[1].n-a[1].n),tm}}
 function locaisMeta(ps){return el('span',{},...[...ps].slice(0,12).map(([nome,k])=>{const b=el('button',{type:'button',className:'lugar',textContent:nome,onclick:()=>{marca(b);localiza(M?.lugares?.[k])}});b.setAttribute('aria-pressed',false);return b}),...(ps.size>12?[`e mais ${ps.size-12}`]:[]))}
 /** Aproxima o mapa do local escolhido na lista e abre os números dele. */
-function localiza(x){if(!M||!x)return;M.solta?.();M.fitBounds(x.area,{padding:[30,30],maxZoom:11,animate:false});
+function localiza(x){if(!M||!x)return;M.solta?.();M.fitBounds(x.area,{padding:[30,30],maxZoom:9.75,animate:false});
   if(x.cidade){x.camada.setStyle({color:'#14261c',weight:2.5}).bringToFront();for(const k in M.lugares)M.lugares[k].frente?.();M.solta=()=>{x.camada.setStyle({color:'#c9d6ce',weight:.7});M.solta=null}}
-  M.closeTooltip&&M.eachLayer(l=>l.closeTooltip?.());x.camada.openTooltip(x.pos);rola('#mun')}
+  M.closeTooltip&&M.eachLayer(l=>l.closeTooltip?.());x.camada.openTooltip(x.pos);$('#b-tudo').hidden=false;rola('#mun')}
 const limpo=s=>String(s||'').replace(/ \(state\)$/i,'').trim(),nkm=fmt({maximumFractionDigits:0});
 let geoModo='cidades',M=null,vez=0;const GEO={};
 const baixa=n=>GEO[n]||(GEO[n]=fetch('mapa/'+n+'.json').then(r=>{if(!r.ok)throw 0;return r.json()}).catch(e=>{delete GEO[n];throw e}));
 let lib;const leaflet=()=>lib||(lib=new Promise((ok,no)=>{document.head.append(el('link',{rel:'stylesheet',href:'mapa/leaflet.css'}));document.head.append(el('script',{src:'mapa/leaflet.js',onload:ok,onerror:()=>{lib=null;no()}}))}));
-async function municipios(cid,lugares,tc){
+async function municipios(cid,lugares,tc,ini0){
   const eu=++vez,cs=Object.values(cid).sort((a,b)=>b.impressoes-a.impressoes),peso={};
   for(const c of cs)peso[c.u]=(peso[c.u]||0)+c.impressoes;for(const p of lugares)if(p.t==='cidade'){const u=UF[limpa(p.r)];if(u)peso[u]=(peso[u]||0)+p.impressoes}
   lista('#l-cid',cs.slice(0,8).map(c=>[c.nome,c.impressoes]),tc);
@@ -192,7 +192,7 @@ async function municipios(cid,lugares,tc){
     const t=dica(p.rot,'Área segmentada na Meta',`${int(p.impressoes)} visualizações nos ${p.conj>1?p.conj+' conjuntos que incluem':'anúncios do conjunto que inclui'} este local`),st={color:'#14261c',weight:2,dashArray:'6 5',fill:false};let o=null;
     if(p.km){o=L.circle(pos,{radius:p.km*1e3,...st}).bindTooltip(t,{sticky:true}).addTo(M.camadas);area.extend(o.getBounds())}
     const m=L.circleMarker(pos,{radius:5,color:'#fff',weight:2,fillColor:'#14261c',fillOpacity:1}).bindTooltip(t).addTo(M.camadas);area.extend(pos);M.lugares[k]={camada:m,area:o?o.getBounds():L.latLng(pos).toBounds(8e3),pos,frente:()=>{o?.bringToFront();m.bringToFront()}}}
-  const visao=plat+'|'+lugares.length;if(M.visao!==visao){M.visao=visao;if(area.isValid())M.fitBounds(area,{padding:[14,14],maxZoom:11,animate:false});else M.fitBounds([[-33.8,-73.9],[5.3,-34.8]],{animate:false})}
+  const visao=plat+'|'+ini0+'|'+lugares.length;if(M.visao!==visao){M.visao=visao;if(area.isValid())M.fitBounds(area,{padding:[14,14],maxZoom:11,animate:false});else M.fitBounds([[-33.8,-73.9],[5.3,-34.8]],{animate:false})}
   nomes()}
 /** Verde claro a escuro, em números, porque o mapa em canvas não lê color-mix. */
 const mistura=t=>'rgb('+[[213,5],[238,80],[223,43]].map(([a,b])=>Math.round(a+(b-a)*t)).join()+')';
@@ -227,7 +227,8 @@ function geografia(ini,fim){
   $('#p-cidades').hidden=modo!=='cidades';$('#p-estados').hidden=modo!=='estados';$$('[data-geo]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.geo===modo));
   $('#met').hidden=$('#leg-m').hidden=!combos.length;lista('#l-met',combos.slice(0,8).map(([nome,c])=>[c.ps.size?locaisMeta(c.ps):nome,c.n]),tm);
   $('#cid').hidden=$('#leg-g').hidden=!Object.keys(cid).length;
-  if(modo==='cidades')municipios(cid,lugares,tc);
+  $('#b-tudo').hidden=true;
+  if(modo==='cidades')municipios(cid,lugares,tc,ini+fim);
   const p0=desde(tudo).todas;$('#geo-nota').textContent=(modo==='cidades'?'Toque no mapa ou em um nome da lista para localizar e ver os números. Use + e − ou dois dedos para aproximar.':'Visualizações por estado. Toque no mapa ou em um nome da lista para ver os números.')+(p0&&ini<p0?` O mapa tem dados desde ${da(p0)}.`:'');
   $('#geo-sem').textContent=fora?`${int(fora)} visualizações fora do Brasil ou sem local identificado.`:'';$('#geo-sem').hidden=!fora}
 /** Até 62 dias, uma barra por dia; até 300, por semana; acima disso, por mês. */
@@ -305,6 +306,7 @@ async function abre(codigo){
   const p0=D.linhas.reduce((a,l)=>l.dia<a?l.dia:a,fim);for(const c of [$('#de'),$('#ate-d')]){c.min=p0;c.max=fim}
   $('#de').value=volta(fim,29)<p0?p0:volta(fim,29);$('#ate-d').value=fim;$('#datas-msg').textContent=`Dados disponíveis de ${da(p0)} a ${da(fim)}.`;desenha()}
 $$('[data-dias]').forEach(b=>b.onclick=()=>{dias=+b.dataset.dias;pers=null;abreDatas(false);desenha()});
+$('#b-tudo').onclick=()=>{if(M)M.visao=null;marca(null);desenha()};
 $$('[data-geo]').forEach(b=>b.onclick=()=>{geoModo=b.dataset.geo;desenha()});
 function abreDatas(v){$('#datas').hidden=!v;$('#b-pers').setAttribute('aria-expanded',v)}
 $('#b-pers').onclick=()=>abreDatas($('#datas').hidden);
