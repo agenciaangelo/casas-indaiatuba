@@ -66,6 +66,10 @@ footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:w
 .esc{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut)}.esc i{flex:0 1 120px;height:10px;border-radius:5px;background:linear-gradient(90deg,#d5eedf,#05502b)}
 .lista{display:grid;gap:12px;margin:0;padding:0;list-style:none}.lista li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-size:14px}.lista b{font-variant-numeric:tabular-nums}
 .lista i{grid-column:1/-1;height:8px;border-radius:4px;background:var(--claro);overflow:hidden}.lista i::before{content:'';display:block;height:100%;width:var(--p);background:var(--verde);border-radius:4px}
+.lista button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left}
+.lista .linha{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:6px 8px;margin:-6px -8px;border-radius:12px;min-height:44px;align-content:center}
+.lista .linha:hover,.lista .linha[aria-pressed=true]{background:var(--claro)}.lista .linha:hover i,.lista .linha[aria-pressed=true] i{background:#fff}
+.lista .lugar{display:inline-block;background:var(--claro);color:var(--escuro);font-weight:600;border-radius:999px;padding:7px 14px;margin:0 6px 6px 0;min-height:36px}.lista .lugar[aria-pressed=true]{background:var(--escuro);color:#fff}
 .geo h3{font-size:15px;font-weight:700;margin:0 0 12px}.geo>div+div{display:grid;gap:24px}
 #mun{height:460px;border-radius:18px;background:#f3f7f4;z-index:0;font:inherit;overflow:hidden}
 .leaflet-container a.leaflet-control-zoom-in,.leaflet-container a.leaflet-control-zoom-out{width:44px;height:44px;line-height:44px;color:var(--escuro)}
@@ -153,9 +157,14 @@ function segmentacao(cj){
   const porC={},lugares=new Map(),cb={};let tm=0;for(const l of cj){const c=porC[l.conjunto]||(porC[l.conjunto]={impressoes:0});c.impressoes+=l.impressoes;tm+=l.impressoes}
   const rot=p=>(p.t==='estado'?limpo(p.n)+' (estado)':p.t==='pais'?(p.n==='BR'?'Brasil':p.n):p.n)+(p.km?` + ${nkm(p.km)} km`:'');
   for(const id in porC){const ps=D.locais[id]?.locais||[],n=porC[id].impressoes,ns=[...new Set(ps.map(rot))].sort();
-    const nome=!ns.length?'Local não informado':ns.slice(0,3).join(', ')+(ns.length>3?` e mais ${ns.length-3}`:'');cb[nome]=(cb[nome]||0)+n;
+    const nome=!ns.length?'Local não informado':ns.slice(0,3).join(', ')+(ns.length>3?` e mais ${ns.length-3}`:'');const c=cb[nome]||(cb[nome]={n:0,ps:new Map()});c.n+=n;for(const p of ps)c.ps.set(rot(p),JSON.stringify([p.t,p.n,p.r,p.km,p.la,p.lo]));
     const vistos=new Set();for(const p of ps){const k=JSON.stringify([p.t,p.n,p.r,p.km,p.la,p.lo]);if(vistos.has(k))continue;vistos.add(k);const x=lugares.get(k)||{...p,rot:rot(p),impressoes:0,conj:0};x.impressoes+=n;x.conj++;lugares.set(k,x)}}
-  return{lugares:[...lugares.values()],combos:Object.entries(cb).sort((a,b)=>b[1]-a[1]),tm}}
+  return{lugares:[...lugares.values()],combos:Object.entries(cb).sort((a,b)=>b[1].n-a[1].n),tm}}
+function locaisMeta(ps){return el('span',{},...[...ps].slice(0,12).map(([nome,k])=>{const b=el('button',{type:'button',className:'lugar',textContent:nome,onclick:()=>{marca(b);localiza(M?.lugares?.[k])}});b.setAttribute('aria-pressed',false);return b}),...(ps.size>12?[`e mais ${ps.size-12}`]:[]))}
+/** Aproxima o mapa do local escolhido na lista e abre os números dele. */
+function localiza(x){if(!M||!x)return;M.solta?.();M.fitBounds(x.area,{padding:[30,30],maxZoom:11,animate:false});
+  if(x.cidade){x.camada.setStyle({color:'#14261c',weight:2.5}).bringToFront();for(const k in M.lugares)M.lugares[k].frente?.();M.solta=()=>{x.camada.setStyle({color:'#c9d6ce',weight:.7});M.solta=null}}
+  M.closeTooltip&&M.eachLayer(l=>l.closeTooltip?.());x.camada.openTooltip(x.pos);rola('#mun')}
 const limpo=s=>String(s||'').replace(/ \(state\)$/i,'').trim(),nkm=fmt({maximumFractionDigits:0});
 let geoModo='cidades',M=null,vez=0;const GEO={};
 const baixa=n=>GEO[n]||(GEO[n]=fetch('mapa/'+n+'.json').then(r=>{if(!r.ok)throw 0;return r.json()}).catch(e=>{delete GEO[n];throw e}));
@@ -168,19 +177,21 @@ async function municipios(cid,lugares,tc){
   try{[br,...mu]=await Promise.all([baixa('brasil'),...ufs.map(baixa),leaflet()])}catch{if(eu===vez)$('#geo-nota').textContent='Não foi possível carregar o mapa agora. A lista de locais continua valendo.';return}
   if(eu!==vez||$('#p-cidades').hidden)return;
   if(!M){M=L.map('mun',{scrollWheelZoom:false,dragging:!L.Browser.mobile,attributionControl:true,zoomSnap:.25,minZoom:3,maxZoom:13,renderer:L.canvas({tolerance:4})}).setView([-15,-54],4);M.attributionControl.setPrefix('<a href="https://leafletjs.com" rel="noopener">Leaflet</a>').addAttribution('Limites: IBGE');M.camadas=L.layerGroup().addTo(M);M.nomes=L.layerGroup().addTo(M);M.on('moveend',nomes)}
-  M.invalidateSize();M.camadas.clearLayers();M.feicoes=[];
-  L.geoJSON(br,{interactive:false,style:{color:'#b9c8bf',weight:1,fillColor:'#fff',fillOpacity:1}}).addTo(M.camadas);
+  M.invalidateSize();M.camadas.clearLayers();M.feicoes=[];M.lugares={};M.cidades={};M.solta=null;const uf={};
+  L.geoJSON(br,{onEachFeature:(f,l)=>uf[f.properties.u]=l,style:{color:'#b9c8bf',weight:1,fillColor:'#fff',fillOpacity:1}}).addTo(M.camadas);
   const mx=Math.max(1,...cs.map(c=>c.impressoes)),centro={},area=L.latLngBounds([]),dica=(...t)=>()=>{const d=el('div');t.filter(Boolean).forEach((x,i)=>d.append(el(i?'div':'b',{textContent:x})));return d};
   ufs.forEach((u,i)=>L.geoJSON(mu[i],{style:f=>{const c=cid[u+'|'+limpa(f.properties.n)];return{color:'#c9d6ce',weight:.7,fillColor:c?mistura(Math.sqrt(c.impressoes/mx)):'#fff',fillOpacity:1}},
     onEachFeature:(f,l)=>{const n=f.properties.n,k=u+'|'+limpa(n),c=cid[k];centro[k]=[f.properties.y,f.properties.x];M.feicoes[c?'unshift':'push']({n,l,f});
-      if(c){c.nome=n;c.b=l.getBounds()}
+      if(c){c.nome=n;c.b=l.getBounds();M.cidades[k]={cidade:1,camada:l,area:c.b,pos:centro[k]}}
       l.bindTooltip(dica(n+' ('+u+')',...(c?['Google Ads',int(c.impressoes)+' visualizações',int(c.cliques)+' cliques',brl(c.investimento)+' investidos']:[plat==='Meta Ads'?'':'Sem visualizações registradas no Google Ads'])),{sticky:true})}}).addTo(M.camadas));
-  lista('#l-cid',cs.slice(0,8).map(c=>[c.nome,c.impressoes]),tc);
+  lista('#l-cid',cs.slice(0,8).map(c=>{const x=M.cidades[c.u+'|'+limpa(c.nome)];return[c.nome,c.impressoes,x&&(()=>localiza(x))]}),tc);
   let ac=0;for(const c of cs){if(!c.b)continue;area.extend(c.b);ac+=c.impressoes;if(ac>=tc*.7)break}
-  for(const p of lugares.slice().sort((a,b)=>(b.km||0)-(a.km||0))){const pos=p.la!=null?[p.la,p.lo]:p.t==='cidade'?centro[UF[limpa(p.r)]+'|'+limpa(p.n)]:null;if(!pos)continue;
-    const t=dica(p.rot,'Área segmentada na Meta',`${int(p.impressoes)} visualizações nos ${p.conj>1?p.conj+' conjuntos que incluem':'anúncios do conjunto que inclui'} este local`),st={color:'#14261c',weight:2,dashArray:'6 5',fill:false};
-    if(p.km){const o=L.circle(pos,{radius:p.km*1e3,...st}).bindTooltip(t,{sticky:true}).addTo(M.camadas);area.extend(o.getBounds())}
-    L.circleMarker(pos,{radius:5,color:'#fff',weight:2,fillColor:'#14261c',fillOpacity:1}).bindTooltip(t).addTo(M.camadas);area.extend(pos)}
+  for(const p of lugares.slice().sort((a,b)=>(b.km||0)-(a.km||0))){const k=JSON.stringify([p.t,p.n,p.r,p.km,p.la,p.lo]);
+    if(p.t==='estado'){const u=UF[limpa(p.n)],l=uf[u];if(l){l.bindTooltip(dica(p.rot,'Estado segmentado na Meta',`${int(p.impressoes)} visualizações`));M.lugares[k]={camada:l,area:l.getBounds(),pos:l.getBounds().getCenter()}}continue}
+    const pos=p.la!=null?[p.la,p.lo]:p.t==='cidade'?centro[UF[limpa(p.r)]+'|'+limpa(p.n)]:null;if(!pos)continue;
+    const t=dica(p.rot,'Área segmentada na Meta',`${int(p.impressoes)} visualizações nos ${p.conj>1?p.conj+' conjuntos que incluem':'anúncios do conjunto que inclui'} este local`),st={color:'#14261c',weight:2,dashArray:'6 5',fill:false};let o=null;
+    if(p.km){o=L.circle(pos,{radius:p.km*1e3,...st}).bindTooltip(t,{sticky:true}).addTo(M.camadas);area.extend(o.getBounds())}
+    const m=L.circleMarker(pos,{radius:5,color:'#fff',weight:2,fillColor:'#14261c',fillOpacity:1}).bindTooltip(t).addTo(M.camadas);area.extend(pos);M.lugares[k]={camada:m,area:o?o.getBounds():L.latLng(pos).toBounds(8e3),pos,frente:()=>{o?.bringToFront();m.bringToFront()}}}
   const visao=plat+'|'+lugares.length;if(M.visao!==visao){M.visao=visao;if(area.isValid())M.fitBounds(area,{padding:[14,14],maxZoom:11,animate:false});else M.fitBounds([[-33.8,-73.9],[5.3,-34.8]],{animate:false})}
   nomes()}
 /** Verde claro a escuro, em números, porque o mapa em canvas não lê color-mix. */
@@ -189,7 +200,12 @@ const mistura=t=>'rgb('+[[213,5],[238,80],[223,43]].map(([a,b])=>Math.round(a+(b
 function nomes(){M.nomes.clearLayers();const v=M.getBounds(),ocup=[];for(const {n,l,f} of M.feicoes||[]){const b=l.getBounds();if(!b.isValid()||!v.intersects(b))continue;const p=M.latLngToContainerPoint(b.getNorthWest()),q=M.latLngToContainerPoint(b.getSouthEast()),w=n.length*6.2+6;
   if(q.x-p.x<w||q.y-p.y<18)continue;const c=M.latLngToContainerPoint([f.properties.y,f.properties.x]),x=c.x-w/2,y=c.y+7;if(ocup.some(o=>x<o[0]+o[2]&&o[0]<x+w&&Math.abs(y-o[1])<13))continue;ocup.push([x,y,w]);
   L.marker([f.properties.y,f.properties.x],{interactive:false,keyboard:false,icon:L.divIcon({className:'nome',html:el('span',{textContent:n}).outerHTML,iconSize:[w,12],iconAnchor:[w/2,-7]})}).addTo(M.nomes)}}
-function lista(sel,itens,tot){$(sel).replaceChildren(...itens.map(([n,v])=>{const i=el('i');i.style.setProperty('--p',tot?100*v/itens[0][1]+'%':'0');return el('li',{},el('span',{textContent:n}),el('b',{textContent:`${int(v)} (${v/tot<.01?'menos de 1%':pct0(v/tot)})`}),i)}))}
+/** itens: [nome ou nó, valor, ao clicar]. Com ação, a linha inteira vira botão que localiza no mapa. */
+function lista(sel,itens,tot){$(sel).replaceChildren(...itens.map(([n,v,ir])=>{const i=el('i');i.style.setProperty('--p',tot?100*v/itens[0][1]+'%':'0');
+  const partes=[n instanceof Node?n:el('span',{textContent:n}),el('b',{textContent:`${int(v)} (${v/tot<.01?'menos de 1%':pct0(v/tot)})`}),i];if(!ir)return el('li',{},...partes);
+  const b=el('button',{type:'button',className:'linha',onclick:()=>{marca(b);ir()}},...partes);b.setAttribute('aria-pressed',false);return el('li',{},b)}))}
+function marca(b){$$('.lista button').forEach(x=>x.setAttribute('aria-pressed',x===b))}
+function rola(q){const c=$(q),a=c.getBoundingClientRect();if(a.top<0||a.bottom>innerHeight)c.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
 function geografia(ini,fim){
   const tudo=(D.regioes||[]).filter(l=>!plat||l.plataforma===plat),ls=tudo.filter(l=>l.dia>=ini&&l.dia<=fim);
   const cj=(plat&&plat!=='Meta Ads'?[]:D.conjuntos).filter(l=>l.dia>=ini&&l.dia<=fim);
@@ -200,19 +216,19 @@ function geografia(ini,fim){
   const mx=Math.max(1,...Object.values(est).map(e=>e.impressoes)),NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg'),box=$('#mapa'),tip=el('div',{className:'tip',hidden:true});
   const ord=Object.entries(est).sort((a,b)=>b[1].impressoes-a[1].impressoes);
   svg.setAttribute('viewBox','0 0 613 639');svg.setAttribute('role','img');svg.setAttribute('aria-label','Mapa do Brasil por visualizações. '+ord.slice(0,3).map(([u,e])=>MAPA[u][0]+': '+int(e.impressoes)).join(', '));
-  let on=null;const sai=()=>{on?.classList.remove('on');on=null;tip.hidden=true};
+  const mostra={};let on=null;const sai=()=>{on?.classList.remove('on');on=null;tip.hidden=true};
   for(const u in MAPA){const p=document.createElementNS(NS,'path'),e=est[u];p.setAttribute('d',MAPA[u][1]);p.style.fill=e?`color-mix(in srgb,#05502b ${Math.round(100*Math.sqrt(e.impressoes/mx))}%,#d5eedf)`:'#e9eeeb';
-    p.onpointerenter=p.onpointerdown=()=>{sai();on=p;p.classList.add('on');svg.append(p);tip.replaceChildren(...[MAPA[u][0],...(e?[int(e.impressoes)+' visualizações',int(e.cliques)+' cliques',brl(e.investimento)+' investidos']:['Sem visualizações'])].map((t,i)=>el(i?'div':'b',{textContent:t})));tip.hidden=false;
+    p.onpointerenter=p.onpointerdown=mostra[u]=()=>{sai();on=p;p.classList.add('on');svg.append(p);tip.replaceChildren(...[MAPA[u][0],...(e?[int(e.impressoes)+' visualizações',int(e.cliques)+' cliques',brl(e.investimento)+' investidos']:['Sem visualizações'])].map((t,i)=>el(i?'div':'b',{textContent:t})));tip.hidden=false;
       const a=p.getBoundingClientRect(),b=box.getBoundingClientRect();tip.style.left=Math.max(0,Math.min(b.width-tip.offsetWidth,a.left-b.left+a.width/2-tip.offsetWidth/2))+'px';const y=a.top-b.top-tip.offsetHeight-6;tip.style.top=(y<0?a.bottom-b.top+6:y)+'px'};svg.append(p)}
   svg.onpointerleave=e=>{if(e.pointerType==='mouse')sai()};box.replaceChildren(svg,tip);
-  lista('#l-uf',ord.slice(0,6).map(([u,e])=>[MAPA[u][0],e.impressoes]),tot);
+  lista('#l-uf',ord.slice(0,6).map(([u,e])=>[MAPA[u][0],e.impressoes,()=>{mostra[u]();rola('#mapa')}]),tot);
   const tc=ls.filter(l=>l.plataforma==='Google Ads').reduce((a,l)=>a+l.impressoes,0),{lugares,combos,tm}=segmentacao(cj),temC=Object.keys(cid).length||combos.length;
   $('#geo-abas').hidden=!temC||!ls.length;const modo=!temC?'estados':!ls.length?'cidades':geoModo;
   $('#p-cidades').hidden=modo!=='cidades';$('#p-estados').hidden=modo!=='estados';$$('[data-geo]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.geo===modo));
-  $('#met').hidden=$('#leg-m').hidden=!combos.length;lista('#l-met',combos.slice(0,8),tm);
+  $('#met').hidden=$('#leg-m').hidden=!combos.length;lista('#l-met',combos.slice(0,8).map(([nome,c])=>[c.ps.size?locaisMeta(c.ps):nome,c.n]),tm);
   $('#cid').hidden=$('#leg-g').hidden=!Object.keys(cid).length;
   if(modo==='cidades')municipios(cid,lugares,tc);
-  const p0=desde(tudo).todas;$('#geo-nota').textContent=(modo==='cidades'?'Toque em uma cidade ou em um círculo para ver os números. Use + e − ou dois dedos para aproximar.':'Visualizações por estado. Toque em um estado para ver os números.')+(p0&&ini<p0?` O mapa tem dados desde ${da(p0)}.`:'');
+  const p0=desde(tudo).todas;$('#geo-nota').textContent=(modo==='cidades'?'Toque no mapa ou em um nome da lista para localizar e ver os números. Use + e − ou dois dedos para aproximar.':'Visualizações por estado. Toque no mapa ou em um nome da lista para ver os números.')+(p0&&ini<p0?` O mapa tem dados desde ${da(p0)}.`:'');
   $('#geo-sem').textContent=fora?`${int(fora)} visualizações fora do Brasil ou sem local identificado.`:'';$('#geo-sem').hidden=!fora}
 /** Até 62 dias, uma barra por dia; até 300, por semana; acima disso, por mês. */
 function faixas(ini,fim){const n=conta(ini,fim),f=[];
